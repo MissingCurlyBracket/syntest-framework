@@ -20,6 +20,8 @@
 
 import { runEvaluationDemo } from "./lib/demo";
 
+console.log("Setting up type inference evaluation demo...");
+
 // Run the evaluation demo
 try {
   await runEvaluationDemo();

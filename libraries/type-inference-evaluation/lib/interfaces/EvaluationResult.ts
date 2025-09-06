@@ -31,15 +31,6 @@ export interface EvaluationResult {
   /** Overall accuracy (0-1) */
   accuracy: number;
 
-  /** Precision by type */
-  precisionByType: Map<string, number>;
-
-  /** Recall by type */
-  recallByType: Map<string, number>;
-
-  /** F1 score by type */
-  f1ScoreByType: Map<string, number>;
-
   /** Total number of predictions */
   totalPredictions: number;
 

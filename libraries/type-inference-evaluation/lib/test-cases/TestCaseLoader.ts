@@ -108,7 +108,7 @@ function processData(data) {
           {
             identifier: "data",
             actualType: "unknown",
-            position: { line: 7, column: 21 },
+            position: { line: 7, column: 22 },
             scope: "function:processData",
           },
           {
@@ -150,7 +150,7 @@ const result = calc.add(5).getValue();
           {
             identifier: "initialValue",
             actualType: "unknown",
-            position: { line: 2, column: 14 },
+            position: { line: 2, column: 15 },
             scope: "class:Calculator.constructor",
           },
           {
@@ -162,13 +162,13 @@ const result = calc.add(5).getValue();
           {
             identifier: "calc",
             actualType: "Calculator",
-            position: { line: 15, column: 7 },
+            position: { line: 16, column: 7 },
             scope: "global",
           },
           {
             identifier: "result",
             actualType: "number",
-            position: { line: 16, column: 7 },
+            position: { line: 17, column: 7 },
             scope: "global",
           },
         ],

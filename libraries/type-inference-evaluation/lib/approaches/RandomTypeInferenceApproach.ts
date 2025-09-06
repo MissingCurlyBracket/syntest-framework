@@ -16,13 +16,26 @@
  * limitations under the License.
  */
 
-import { NodePath } from "@babel/traverse";
+import { parse } from "@babel/parser";
+import { type NodePath } from "@babel/traverse";
 import * as t from "@babel/types";
 
-import { AbstractSyntaxTreeVisitor } from "../../../ast-visitor-javascript/lib/AbstractSyntaxTreeVisitor";
-import { prng } from "../../../prng/lib/prng";
 import { TypeInferenceApproach } from "../interfaces/TypeInferenceApproach";
 import { TypePrediction } from "../interfaces/TypePrediction";
+
+// Simple mock PRNG for demonstration purposes
+const simplePRNG = {
+  nextBoolean: (probability = 0.5): boolean => {
+    return Math.random() < probability;
+  },
+  pickOne: <T>(array: T[]): T => {
+    if (array.length === 0) {
+      throw new Error("Cannot pick from empty array");
+    }
+    const index = Math.floor(Math.random() * array.length);
+    return array[index];
+  },
+};
 
 /**
  * Random type inference approach - randomly assigns types to identifiers
@@ -58,21 +71,91 @@ export class RandomTypeInferenceApproach implements TypeInferenceApproach {
     return Promise.resolve();
   }
 
-  predict(sourceCode: string, filePath?: string): Promise<TypePrediction[]> {
+  async predict(sourceCode: string): Promise<TypePrediction[]> {
     const visitor = new RandomTypeVisitor(
       this._availableTypes,
       this._randomTypeProbability,
     );
 
-    // Use the visit method from AbstractSyntaxTreeVisitor
     try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
-      (visitor as any).visit(sourceCode, filePath || "unknown.js");
+      // Parse the source code using Babel parser
+      const ast = parse(sourceCode, {
+        sourceType: "module",
+        plugins: ["typescript", "jsx"],
+        allowImportExportEverywhere: true,
+        allowReturnOutsideFunction: true,
+      });
+
+      // Try multiple approaches to get traverse function
+      let traverseFunction;
+
+      try {
+        // Try dynamic import first
+        const traverseModule = await import("@babel/traverse");
+
+        if (typeof traverseModule === "function") {
+          traverseFunction = traverseModule;
+        } else if (
+          traverseModule.default &&
+          typeof traverseModule.default === "function"
+        ) {
+          traverseFunction = traverseModule.default;
+        } else if (
+          "traverse" in traverseModule &&
+          typeof traverseModule.traverse === "function"
+        ) {
+          traverseFunction = traverseModule.traverse;
+        }
+      } catch (importError: unknown) {
+        const errorMessage =
+          importError instanceof Error
+            ? importError.message
+            : String(importError);
+        console.warn("Dynamic import failed:", errorMessage);
+      }
+
+      // If dynamic import failed, try createRequire for CommonJS compatibility
+      if (!traverseFunction) {
+        try {
+          const nodeModule = await import("node:module");
+          // Try to use createRequire directly
+          const createRequire = (
+            nodeModule as { createRequire: (from: string) => NodeRequire }
+          ).createRequire;
+          const require = createRequire(import.meta.url);
+          const traverseRequired: unknown = require("@babel/traverse");
+
+          if (typeof traverseRequired === "function") {
+            traverseFunction = traverseRequired;
+          } else if (
+            traverseRequired &&
+            typeof traverseRequired === "object" &&
+            "default" in traverseRequired &&
+            typeof traverseRequired.default === "function"
+          ) {
+            traverseFunction = traverseRequired.default;
+          }
+        } catch (requireError: unknown) {
+          const errorMessage =
+            requireError instanceof Error
+              ? requireError.message
+              : String(requireError);
+          console.warn("createRequire failed:", errorMessage);
+        }
+      }
+
+      console.log("Found traverse function, starting AST traversal...");
+      if (traverseFunction) {
+        traverseFunction(ast, visitor.getVisitorMethods());
+      }
+      console.log(
+        `Generated ${visitor.getPredictions().length} predictions from AST traversal`,
+      );
     } catch (error) {
       console.warn("Error during AST visiting:", error);
     }
 
-    return Promise.resolve(visitor.getPredictions());
+    return visitor.getPredictions();
   }
 
   async dispose(): Promise<void> {
@@ -82,15 +165,15 @@ export class RandomTypeInferenceApproach implements TypeInferenceApproach {
 
 /**
  * Visitor that randomly assigns types to identifiers
+ * Simple visitor without extending AbstractSyntaxTreeVisitor for now
  */
-class RandomTypeVisitor extends AbstractSyntaxTreeVisitor {
+class RandomTypeVisitor {
   private _predictions: TypePrediction[] = [];
   private _availableTypes: string[];
   private _randomTypeProbability: number;
   private _scopeStack: string[] = ["global"];
 
   constructor(availableTypes: string[], randomTypeProbability: number) {
-    super("random-type-visitor.js", true);
     this._availableTypes = availableTypes;
     this._randomTypeProbability = randomTypeProbability;
   }
@@ -113,32 +196,55 @@ class RandomTypeVisitor extends AbstractSyntaxTreeVisitor {
     return this._predictions;
   }
 
+  getVisitorMethods() {
+    return {
+      Identifier: this.Identifier,
+      ClassDeclaration: this.ClassDeclaration,
+      FunctionDeclaration: this.FunctionDeclaration,
+      ClassMethod: this.ClassMethod,
+      ArrowFunctionExpression: this.ArrowFunctionExpression,
+      FunctionExpression: this.FunctionExpression,
+    };
+  }
+
   private _getRandomType(): string {
-    return prng.pickOne(this._availableTypes);
+    return simplePRNG.pickOne(this._availableTypes);
   }
 
   private _shouldMakePrediction(): boolean {
-    return prng.nextBoolean(this._randomTypeProbability);
+    return simplePRNG.nextBoolean(this._randomTypeProbability);
   }
 
-  private _extractContext(path: NodePath): string {
+  private _extractContext(path: NodePath<t.Node>): string {
     const parent = path.parent;
 
-    if (t.isAssignmentExpression(parent)) {
-      return "assignment";
-    } else if (t.isVariableDeclarator(parent)) {
-      return "variable-declaration";
-    } else if (t.isClassMethod(parent)) {
-      return "method-parameter";
-    } else if (t.isMemberExpression(parent)) {
-      return "member-access";
-    } else if (t.isCallExpression(parent)) {
-      return "function-call";
-    } else if (t.isReturnStatement(parent)) {
-      return "return-statement";
+    if (!parent) {
+      return "unknown";
     }
 
-    return parent?.type || "unknown";
+    switch (parent.type) {
+      case "AssignmentExpression": {
+        return "assignment";
+      }
+      case "VariableDeclarator": {
+        return "variable-declaration";
+      }
+      case "ClassMethod": {
+        return "method-parameter";
+      }
+      case "MemberExpression": {
+        return "member-access";
+      }
+      case "CallExpression": {
+        return "function-call";
+      }
+      case "ReturnStatement": {
+        return "return-statement";
+      }
+      default: {
+        return parent.type || "unknown";
+      }
+    }
   }
 
   private _extractSemanticHints(path: NodePath<t.Identifier>): string[] {
@@ -182,26 +288,24 @@ class RandomTypeVisitor extends AbstractSyntaxTreeVisitor {
     return hints;
   }
 
+  // Babel visitor methods
   Identifier = (path: NodePath<t.Identifier>): void => {
-    // Skip certain identifiers
-    if (
-      (t.isMemberExpression(path.parent) &&
-        path.parent.property === path.node) ||
-      (t.isProperty(path.parent) && path.parent.key === path.node) ||
-      (t.isClassMethod(path.parent) && path.parent.key === path.node) ||
-      (t.isFunctionDeclaration(path.parent) && path.parent.id === path.node) ||
-      (t.isClassDeclaration(path.parent) && path.parent.id === path.node)
-    ) {
+    const identifierName = path.node.name;
+    const line = path.node.loc?.start.line || 0;
+    const column = (path.node.loc?.start.column || 0) + 1; // Convert to 1-based indexing
+
+    // Skip certain identifiers that shouldn't be predicted
+    if (this._shouldSkipIdentifier(path)) {
       return;
     }
 
     if (this._shouldMakePrediction()) {
       const prediction: TypePrediction = {
-        identifier: path.node.name,
+        identifier: identifierName,
         predictedType: this._getRandomType(),
         position: {
-          line: path.node.loc?.start.line || 0,
-          column: path.node.loc?.start.column || 0,
+          line: line,
+          column: column,
         },
         context: {
           scope: this._currentScope,
@@ -213,6 +317,55 @@ class RandomTypeVisitor extends AbstractSyntaxTreeVisitor {
       this._predictions.push(prediction);
     }
   };
+
+  /* eslint-disable @typescript-eslint/no-explicit-any,@typescript-eslint/no-unsafe-assignment,@typescript-eslint/no-unsafe-member-access,@typescript-eslint/no-unsafe-call */
+  private _shouldSkipIdentifier(path: NodePath<t.Identifier>): boolean {
+    const parent: any = path.parent;
+    const node = path.node;
+
+    if (!parent || typeof parent !== "object") {
+      return false;
+    }
+
+    // Simple type checking for compatibility with different Babel versions
+    const parentType = parent.type;
+    if (typeof parentType !== "string") {
+      return false;
+    }
+
+    // Skip function/class names in declarations
+    if (parentType === "FunctionDeclaration" && parent.id === node) {
+      return true;
+    }
+    if (parentType === "ClassDeclaration" && parent.id === node) {
+      return true;
+    }
+
+    // DON'T skip variable declarator identifiers - we want to predict their types
+    // if (parentType === 'VariableDeclarator' && parent.id === node) {
+    //   return true;
+    // }
+
+    // Skip property names in member expressions (unless computed)
+    if (
+      parentType === "MemberExpression" &&
+      parent.property === node &&
+      !parent.computed
+    ) {
+      return true;
+    }
+
+    // Skip method/property keys in objects and classes
+    if (
+      (parentType === "ObjectProperty" || parentType === "Property") &&
+      parent.key === node
+    ) {
+      return true;
+    }
+
+    return parentType === "ClassMethod" && parent.key === node;
+  }
+  /* eslint-enable @typescript-eslint/no-explicit-any,@typescript-eslint/no-unsafe-assignment,@typescript-eslint/no-unsafe-member-access,@typescript-eslint/no-unsafe-call */
 
   ClassDeclaration = {
     enter: (path: NodePath<t.ClassDeclaration>): void => {

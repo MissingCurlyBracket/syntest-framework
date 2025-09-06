@@ -84,21 +84,6 @@ async function runEvaluationDemo(): Promise<void> {
       `Overall accuracy: ${(randomResult.accuracy * 100).toFixed(2)}%`,
     );
 
-    console.log("\nPrecision by type:");
-    for (const [type, precision] of randomResult.precisionByType) {
-      console.log(`  ${type}: ${(precision * 100).toFixed(2)}%`);
-    }
-
-    console.log("\nRecall by type:");
-    for (const [type, recall] of randomResult.recallByType) {
-      console.log(`  ${type}: ${(recall * 100).toFixed(2)}%`);
-    }
-
-    console.log("\nF1 Score by type:");
-    for (const [type, f1] of randomResult.f1ScoreByType) {
-      console.log(`  ${type}: ${(f1 * 100).toFixed(2)}%`);
-    }
-
     console.log(`\nExecution time: ${randomResult.executionTime}ms`);
   }
 
