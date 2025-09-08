@@ -15,10 +15,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import * as WebSocket from "ws";
+import WS from "ws";
 
 export function handler(
-  client: WebSocket,
+  client: WS,
   fid: string,
   event: string,
   data: { [key: string]: unknown },

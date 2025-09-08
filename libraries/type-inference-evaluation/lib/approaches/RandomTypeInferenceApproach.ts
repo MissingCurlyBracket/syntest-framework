@@ -86,62 +86,33 @@ export class RandomTypeInferenceApproach implements TypeInferenceApproach {
         allowReturnOutsideFunction: true,
       });
 
-      // Try multiple approaches to get traverse function
       let traverseFunction;
 
       try {
-        // Try dynamic import first
-        const traverseModule = await import("@babel/traverse");
+        const nodeModule = await import("node:module");
+        // Try to use createRequire directly
+        const createRequire = (
+          nodeModule as { createRequire: (from: string) => NodeJS.Require }
+        ).createRequire;
+        const require = createRequire(import.meta.url);
+        const traverseRequired: unknown = require("@babel/traverse");
 
-        if (typeof traverseModule === "function") {
-          traverseFunction = traverseModule;
+        if (typeof traverseRequired === "function") {
+          traverseFunction = traverseRequired;
         } else if (
-          traverseModule.default &&
-          typeof traverseModule.default === "function"
+          traverseRequired &&
+          typeof traverseRequired === "object" &&
+          "default" in traverseRequired &&
+          typeof traverseRequired.default === "function"
         ) {
-          traverseFunction = traverseModule.default;
-        } else if (
-          "traverse" in traverseModule &&
-          typeof traverseModule.traverse === "function"
-        ) {
-          traverseFunction = traverseModule.traverse;
+          traverseFunction = traverseRequired.default;
         }
-      } catch (importError: unknown) {
+      } catch (requireError: unknown) {
         const errorMessage =
-          importError instanceof Error
-            ? importError.message
-            : String(importError);
-        console.warn("Dynamic import failed:", errorMessage);
-      }
-
-      // If dynamic import failed, try createRequire for CommonJS compatibility
-      if (!traverseFunction) {
-        try {
-          const nodeModule = await import("node:module");
-          // Try to use createRequire directly
-          const createRequire = (
-            nodeModule as { createRequire: (from: string) => NodeRequire }
-          ).createRequire;
-          const require = createRequire(import.meta.url);
-          const traverseRequired: unknown = require("@babel/traverse");
-
-          if (typeof traverseRequired === "function") {
-            traverseFunction = traverseRequired;
-          } else if (
-            traverseRequired &&
-            typeof traverseRequired === "object" &&
-            "default" in traverseRequired &&
-            typeof traverseRequired.default === "function"
-          ) {
-            traverseFunction = traverseRequired.default;
-          }
-        } catch (requireError: unknown) {
-          const errorMessage =
-            requireError instanceof Error
-              ? requireError.message
-              : String(requireError);
-          console.warn("createRequire failed:", errorMessage);
-        }
+          requireError instanceof Error
+            ? requireError.message
+            : String(requireError);
+        console.warn("createRequire failed:", errorMessage);
       }
 
       console.log("Found traverse function, starting AST traversal...");
@@ -158,9 +129,7 @@ export class RandomTypeInferenceApproach implements TypeInferenceApproach {
     return visitor.getPredictions();
   }
 
-  async dispose(): Promise<void> {
-    // No cleanup needed for this approach
-  }
+  async dispose(): Promise<void> {}
 }
 
 /**
@@ -340,11 +309,6 @@ class RandomTypeVisitor {
       return true;
     }
 
-    // DON'T skip variable declarator identifiers - we want to predict their types
-    // if (parentType === 'VariableDeclarator' && parent.id === node) {
-    //   return true;
-    // }
-
     // Skip property names in member expressions (unless computed)
     if (
       parentType === "MemberExpression" &&
@@ -364,7 +328,6 @@ class RandomTypeVisitor {
 
     return parentType === "ClassMethod" && parent.key === node;
   }
-  /* eslint-enable @typescript-eslint/no-explicit-any,@typescript-eslint/no-unsafe-assignment,@typescript-eslint/no-unsafe-member-access,@typescript-eslint/no-unsafe-call */
 
   ClassDeclaration = {
     enter: (path: NodePath<t.ClassDeclaration>): void => {

@@ -37,7 +37,7 @@ import {
   TerminationManager,
 } from "@syntest/search";
 import TypedEventEmitter from "typed-emitter";
-import * as WebSocket from "ws";
+import WS from "ws";
 import Yargs = require("yargs");
 
 import { handler } from "./handlers/handler";
@@ -58,7 +58,7 @@ export type PublisherWSOptions = {
 export class WebsocketEventListenerPlugin extends EventListenerPlugin {
   private static LOGGER: Logger;
   private _fid: string;
-  private client: WebSocket;
+  private client: WS;
 
   constructor() {
     super(
@@ -89,15 +89,15 @@ export class WebsocketEventListenerPlugin extends EventListenerPlugin {
       return;
     }
 
-    this.client = new WebSocket(url);
+    this.client = new WS(url);
     const client = this.client;
 
     await new Promise<void>((resolve, reject) => {
-      client.on("error", (error) => {
+      client.on("error", (error: Error) => {
         WebsocketEventListenerPlugin.LOGGER.error(
           `Error connecting to server with url: ${url}\n error: ${error.name}, ${error.message}`,
         );
-        reject();
+        reject(error);
       });
       client.on("open", () => {
         WebsocketEventListenerPlugin.LOGGER.info(

@@ -16,6 +16,7 @@
  * limitations under the License.
  */
 
+import { ProbabilisticTypeInferenceApproach } from "./approaches/ProbabilisticTypeInferenceApproach";
 import { RandomTypeInferenceApproach } from "./approaches/RandomTypeInferenceApproach";
 import { TestCaseLoader } from "./test-cases/TestCaseLoader";
 import { TypeInferenceEvaluator } from "./TypeInferenceEvaluator";
@@ -34,8 +35,8 @@ async function runEvaluationDemo(): Promise<void> {
   const randomApproach = new RandomTypeInferenceApproach();
   evaluator.registerApproach(randomApproach);
 
-  // const probabilisticApproach = new ProbabilisticTypeInferenceApproach();
-  // evaluator.registerApproach(probabilisticApproach);
+  const probabilisticApproach = new ProbabilisticTypeInferenceApproach();
+  evaluator.registerApproach(probabilisticApproach);
 
   // TODO: Add more approaches here as they are implemented
   // evaluator.registerApproach(new MLBasedApproach());
@@ -65,7 +66,7 @@ async function runEvaluationDemo(): Promise<void> {
     ],
     randomTypeProbability: 1,
   });
-  // configByApproach.set("Probabilistic Type Inference", {});
+  configByApproach.set("Probabilistic Type Inference", {});
 
   // Evaluate all approaches
   console.log("\nStarting evaluation...\n");
@@ -91,18 +92,20 @@ async function runEvaluationDemo(): Promise<void> {
     console.log(`\nExecution time: ${randomResult.executionTime}ms`);
   }
 
-  // const probabilisticResult = results.get("Probabilistic Type Inference");
-  // if (probabilisticResult) {
-  //   console.log("\nDetailed metrics for Probabilistic Type Inference:");
-  //   console.log("-".repeat(52));
-  //   console.log(`Total predictions: ${probabilisticResult.totalPredictions}`);
-  //   console.log(`Correct predictions: ${probabilisticResult.correctPredictions}`);
-  //   console.log(
-  //     `Overall accuracy: ${(probabilisticResult.accuracy * 100).toFixed(2)}%`,
-  //   );
+  const probabilisticResult = results.get("Probabilistic Type Inference");
+  if (probabilisticResult) {
+    console.log("\nDetailed metrics for Probabilistic Type Inference:");
+    console.log("-".repeat(52));
+    console.log(`Total predictions: ${probabilisticResult.totalPredictions}`);
+    console.log(
+      `Correct predictions: ${probabilisticResult.correctPredictions}`,
+    );
+    console.log(
+      `Overall accuracy: ${(probabilisticResult.accuracy * 100).toFixed(2)}%`,
+    );
 
-  //   console.log(`\nExecution time: ${probabilisticResult.executionTime}ms`);
-  // }
+    console.log(`\nExecution time: ${probabilisticResult.executionTime}ms`);
+  }
 
   console.log("\nEvaluation complete!");
 }

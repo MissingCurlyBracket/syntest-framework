@@ -20,7 +20,7 @@
 import { parse } from "@babel/parser";
 import { Node, type NodePath } from "@babel/traverse";
 import * as t from "@babel/types";
-import { TypeModel } from "@syntest/analysis-javascript";
+import { TypeEnum, TypeModel } from "@syntest/analysis-javascript";
 
 import { TypeInferenceApproach } from "../interfaces/TypeInferenceApproach";
 import { TypePrediction } from "../interfaces/TypePrediction";
@@ -68,62 +68,32 @@ export class ProbabilisticTypeInferenceApproach
         allowReturnOutsideFunction: true,
       });
 
-      // Get traverse function (same approach as RandomTypeInferenceApproach)
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      let traverseFunction: any;
+      let traverseFunction;
 
       try {
-        // Try dynamic import first
-        const traverseModule = await import("@babel/traverse");
+        const nodeModule = await import("node:module");
+        const createRequire = (
+          nodeModule as { createRequire: (from: string) => NodeRequire }
+        ).createRequire;
+        const require = createRequire(import.meta.url);
+        const traverseRequired: unknown = require("@babel/traverse");
 
-        if (typeof traverseModule === "function") {
-          traverseFunction = traverseModule;
+        if (typeof traverseRequired === "function") {
+          traverseFunction = traverseRequired;
         } else if (
-          traverseModule.default &&
-          typeof traverseModule.default === "function"
+          traverseRequired &&
+          typeof traverseRequired === "object" &&
+          "default" in traverseRequired &&
+          typeof traverseRequired.default === "function"
         ) {
-          traverseFunction = traverseModule.default;
-        } else if (
-          "traverse" in traverseModule &&
-          typeof traverseModule.traverse === "function"
-        ) {
-          traverseFunction = traverseModule.traverse;
+          traverseFunction = traverseRequired.default;
         }
-      } catch (importError: unknown) {
+      } catch (requireError: unknown) {
         const errorMessage =
-          importError instanceof Error
-            ? importError.message
-            : String(importError);
-        console.warn("Dynamic import failed:", errorMessage);
-      }
-
-      // If dynamic import failed, try createRequire for CommonJS compatibility
-      if (!traverseFunction) {
-        try {
-          const nodeModule = await import("node:module");
-          const createRequire = (
-            nodeModule as { createRequire: (from: string) => NodeRequire }
-          ).createRequire;
-          const require = createRequire(import.meta.url);
-          const traverseRequired: unknown = require("@babel/traverse");
-
-          if (typeof traverseRequired === "function") {
-            traverseFunction = traverseRequired;
-          } else if (
-            traverseRequired &&
-            typeof traverseRequired === "object" &&
-            "default" in traverseRequired &&
-            typeof traverseRequired.default === "function"
-          ) {
-            traverseFunction = traverseRequired.default;
-          }
-        } catch (requireError: unknown) {
-          const errorMessage =
-            requireError instanceof Error
-              ? requireError.message
-              : String(requireError);
-          console.warn("createRequire failed:", errorMessage);
-        }
+          requireError instanceof Error
+            ? requireError.message
+            : String(requireError);
+        console.warn("createRequire failed:", errorMessage);
       }
 
       console.log("Found traverse function, starting AST traversal...");
@@ -156,6 +126,12 @@ class ProbabilisticTypeVisitor {
   private _predictions: TypePrediction[] = [];
   private _currentScope = "global";
   private _scopeStack: string[] = ["global"];
+
+  // Constants for semantic hints
+  private static readonly LIKELY_NUMBER = "likely-number";
+  private static readonly LIKELY_STRING = "likely-string";
+  private static readonly LIKELY_BOOLEAN = "likely-boolean";
+  private static readonly LIKELY_ARRAY = "likely-array";
 
   constructor(typeModel: TypeModel, filePath?: string) {
     this._typeModel = typeModel;
@@ -213,6 +189,9 @@ class ProbabilisticTypeVisitor {
       // Create a type node for this identifier if it doesn't exist
       this._typeModel.createTypeNode(elementId);
 
+      // Add heuristic type scores based on semantic hints and syntactic context
+      this._addHeuristicTypeScores(elementId, identifier, syntacticContext);
+
       // Use TypeModel's getMostLikelyType method
       const predictedType = this._typeModel.getMostLikelyType(elementId);
 
@@ -248,17 +227,23 @@ class ProbabilisticTypeVisitor {
       console.log(
         `Probabilistic prediction for ${identifier}: ${predictedType} (confidence: ${confidence.toFixed(2)})`,
       );
-    } catch {
+    } catch (error) {
       // If TypeModel doesn't have information about this identifier,
-      // fall back to a default prediction
+      // fall back to a heuristic prediction
       console.warn(
-        `No type information available for ${elementId}, using fallback`,
+        `Error making prediction for ${elementId}:`,
+        error,
+        "using heuristic fallback",
       );
 
+      const heuristicType = this._getHeuristicType(
+        identifier,
+        syntacticContext,
+      );
       const prediction: TypePrediction = {
         identifier,
-        predictedType: "unknown",
-        confidence: 0,
+        predictedType: heuristicType,
+        confidence: 0.1, // Low confidence for fallback
         position: { line, column },
         context: {
           scope: this._currentScope,
@@ -281,7 +266,7 @@ class ProbabilisticTypeVisitor {
       identifier.includes("size") ||
       identifier.includes("index")
     ) {
-      hints.push("likely-number");
+      hints.push(ProbabilisticTypeVisitor.LIKELY_NUMBER);
     }
     if (
       identifier.includes("name") ||
@@ -289,7 +274,7 @@ class ProbabilisticTypeVisitor {
       identifier.includes("text") ||
       identifier.includes("message")
     ) {
-      hints.push("likely-string");
+      hints.push(ProbabilisticTypeVisitor.LIKELY_STRING);
     }
     if (
       identifier.includes("is") ||
@@ -297,7 +282,7 @@ class ProbabilisticTypeVisitor {
       identifier.includes("can") ||
       identifier.includes("should")
     ) {
-      hints.push("likely-boolean");
+      hints.push(ProbabilisticTypeVisitor.LIKELY_BOOLEAN);
     }
     if (
       identifier.includes("list") ||
@@ -305,10 +290,86 @@ class ProbabilisticTypeVisitor {
       identifier.includes("items") ||
       identifier.endsWith("s")
     ) {
-      hints.push("likely-array");
+      hints.push(ProbabilisticTypeVisitor.LIKELY_ARRAY);
     }
 
     return hints;
+  }
+
+  private _addHeuristicTypeScores(
+    elementId: string,
+    identifier: string,
+    syntacticContext: string,
+  ): void {
+    const semanticHints = this._extractSemanticHints(identifier);
+    const typeNode = this._typeModel.getTypeNode(elementId);
+
+    // Add scores based on semantic hints
+    for (const hint of semanticHints) {
+      switch (hint) {
+        case ProbabilisticTypeVisitor.LIKELY_NUMBER: {
+          typeNode.addTypeScore(TypeEnum.NUMERIC, 3);
+          typeNode.addTypeScore(TypeEnum.INTEGER, 2);
+          break;
+        }
+        case ProbabilisticTypeVisitor.LIKELY_STRING: {
+          typeNode.addTypeScore(TypeEnum.STRING, 3);
+          break;
+        }
+        case ProbabilisticTypeVisitor.LIKELY_BOOLEAN: {
+          typeNode.addTypeScore(TypeEnum.BOOLEAN, 3);
+          break;
+        }
+        case ProbabilisticTypeVisitor.LIKELY_ARRAY: {
+          typeNode.addTypeScore(TypeEnum.ARRAY, 3);
+          break;
+        }
+      }
+    }
+
+    // Add scores based on syntactic context
+    switch (syntacticContext) {
+      case "variable_declaration":
+      case "assignment":
+      default: {
+        // Variables and assignments can be any type, give equal probability to common types
+        typeNode.addTypeScore(TypeEnum.STRING, 1);
+        typeNode.addTypeScore(TypeEnum.NUMERIC, 1);
+        typeNode.addTypeScore(TypeEnum.BOOLEAN, 1);
+        typeNode.addTypeScore(TypeEnum.OBJECT, 1);
+        break;
+      }
+      case "member_access": {
+        // The base object is likely an object or array
+        typeNode.addTypeScore(TypeEnum.OBJECT, 2);
+        typeNode.addTypeScore(TypeEnum.ARRAY, 1);
+        break;
+      }
+    }
+  }
+
+  private _getHeuristicType(
+    identifier: string,
+    syntacticContext: string,
+  ): string {
+    const semanticHints = this._extractSemanticHints(identifier);
+
+    // Use semantic hints first
+    if (semanticHints.includes(ProbabilisticTypeVisitor.LIKELY_NUMBER))
+      return TypeEnum.NUMERIC;
+    if (semanticHints.includes(ProbabilisticTypeVisitor.LIKELY_STRING))
+      return TypeEnum.STRING;
+    if (semanticHints.includes(ProbabilisticTypeVisitor.LIKELY_BOOLEAN))
+      return TypeEnum.BOOLEAN;
+    if (semanticHints.includes(ProbabilisticTypeVisitor.LIKELY_ARRAY))
+      return TypeEnum.ARRAY;
+
+    // Fall back to syntactic context
+    if (syntacticContext === "member_access") {
+      return TypeEnum.OBJECT;
+    }
+
+    return "unknown";
   }
 
   /* eslint-disable @typescript-eslint/no-explicit-any,@typescript-eslint/no-unsafe-assignment,@typescript-eslint/no-unsafe-member-access,@typescript-eslint/no-unsafe-call */
