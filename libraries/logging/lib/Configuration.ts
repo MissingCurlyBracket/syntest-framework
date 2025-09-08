@@ -15,7 +15,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import Yargs = require("yargs");
+import * as Yargs from "yargs";
 
 export type LoggingOptions = {
   logDirectory: string;

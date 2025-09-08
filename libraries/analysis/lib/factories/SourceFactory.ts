@@ -16,7 +16,7 @@
  * limitations under the License.
  */
 import { existsSync, readFileSync } from "node:fs";
-import path = require("node:path");
+import * as path from "node:path";
 
 import { failure, IOError, Result, success } from "@syntest/diagnostics";
 

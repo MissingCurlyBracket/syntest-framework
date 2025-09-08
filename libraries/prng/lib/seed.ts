@@ -15,8 +15,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import seedrandom = require("seedrandom");
+import seedrandom from "seedrandom";
 
 export function getSeed(): string {
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-call
   return `${seedrandom()()}`;
 }

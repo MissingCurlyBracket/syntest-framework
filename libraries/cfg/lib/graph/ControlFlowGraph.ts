@@ -15,7 +15,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import cloneDeep = require("lodash.clonedeep");
+import { cloneDeep } from "lodash";
 
 import { Edge } from "./Edge";
 import { Node } from "./Node";

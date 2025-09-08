@@ -165,7 +165,6 @@ export class RandomTypeInferenceApproach implements TypeInferenceApproach {
 
 /**
  * Visitor that randomly assigns types to identifiers
- * Simple visitor without extending AbstractSyntaxTreeVisitor for now
  */
 class RandomTypeVisitor {
   private _predictions: TypePrediction[] = [];
