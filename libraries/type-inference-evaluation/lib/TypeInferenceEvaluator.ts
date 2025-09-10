@@ -27,29 +27,14 @@ import { TestCase } from "./test-cases/TestCase";
 export class TypeInferenceEvaluator {
   private _approaches: Map<string, TypeInferenceApproach> = new Map();
 
-  /**
-   * Register a type inference approach for evaluation
-   * @param approach The approach to register
-   */
   registerApproach(approach: TypeInferenceApproach): void {
     this._approaches.set(approach.name, approach);
   }
 
-  /**
-   * Get all registered approaches
-   * @returns Array of registered approach names
-   */
   getRegisteredApproaches(): string[] {
     return [...this._approaches.keys()];
   }
 
-  /**
-   * Evaluate a single approach on given test cases
-   * @param approachName Name of the approach to evaluate
-   * @param testCases Test cases to evaluate on
-   * @param config Configuration for the approach
-   * @returns Evaluation result
-   */
   async evaluateApproach(
     approachName: string,
     testCases: TestCase[],
@@ -62,7 +47,6 @@ export class TypeInferenceEvaluator {
 
     console.log(`Evaluating approach: ${approachName}`);
 
-    // Initialize the approach
     await approach.initialize(config);
 
     const startTime = Date.now();
@@ -70,7 +54,6 @@ export class TypeInferenceEvaluator {
     const allGroundTruth = [];
 
     try {
-      // Process each test case
       for (const testCase of testCases) {
         console.log(`  Processing test case: ${testCase.name}`);
 
@@ -85,7 +68,6 @@ export class TypeInferenceEvaluator {
       const endTime = Date.now();
       const executionTime = endTime - startTime;
 
-      // Calculate metrics
       const result = EvaluationMetrics.generateEvaluationResult(
         approachName,
         allPredictions,
@@ -99,17 +81,10 @@ export class TypeInferenceEvaluator {
 
       return result;
     } finally {
-      // Clean up
       await approach.dispose();
     }
   }
 
-  /**
-   * Evaluate all registered approaches on given test cases
-   * @param testCases Test cases to evaluate on
-   * @param configByApproach Configuration for each approach
-   * @returns Map of approach name to evaluation result
-   */
   async evaluateAllApproaches(
     testCases: TestCase[],
     configByApproach: Map<string, Record<string, unknown>> = new Map(),
@@ -134,11 +109,6 @@ export class TypeInferenceEvaluator {
     return results;
   }
 
-  /**
-   * Compare evaluation results and generate a summary
-   * @param results Map of approach name to evaluation result
-   * @returns Comparison summary
-   */
   compareResults(results: Map<string, EvaluationResult>): {
     summary: {
       bestAccuracy: { approach: string; score: number };
@@ -189,10 +159,6 @@ export class TypeInferenceEvaluator {
     };
   }
 
-  /**
-   * Print evaluation results in a formatted way
-   * @param results Map of approach name to evaluation result
-   */
   printResults(results: Map<string, EvaluationResult>): void {
     const comparison = this.compareResults(results);
 

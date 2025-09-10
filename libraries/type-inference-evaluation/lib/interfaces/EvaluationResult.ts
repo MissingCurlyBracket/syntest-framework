@@ -18,28 +18,18 @@
 
 import { TypePrediction } from "./TypePrediction";
 
-/**
- * Represents the result of evaluating a type inference approach
- */
 export interface EvaluationResult {
-  /** Name of the approach that was evaluated */
   approachName: string;
 
-  /** All predictions made by the approach */
   predictions: TypePrediction[];
 
-  /** Overall accuracy (0-1) */
   accuracy: number;
 
-  /** Total number of predictions */
   totalPredictions: number;
 
-  /** Number of correct predictions */
   correctPredictions: number;
 
-  /** Execution time in milliseconds */
   executionTime: number;
 
-  /** Additional metrics */
   additionalMetrics?: Map<string, number>;
 }

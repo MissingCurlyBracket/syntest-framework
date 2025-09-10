@@ -28,7 +28,6 @@ async function runEvaluationDemo(): Promise<void> {
   console.log("Starting Type Inference Evaluation Demo");
   console.log("======================================\n");
 
-  // Create evaluator
   const evaluator = new TypeInferenceEvaluator();
 
   // Register approaches
@@ -38,19 +37,12 @@ async function runEvaluationDemo(): Promise<void> {
   const probabilisticApproach = new ProbabilisticTypeInferenceApproach();
   evaluator.registerApproach(probabilisticApproach);
 
-  // TODO: Add more approaches here as they are implemented
-  // evaluator.registerApproach(new MLBasedApproach());
-  // evaluator.registerApproach(new SymbolicApproach());
-
   console.log("Registered approaches:", evaluator.getRegisteredApproaches());
 
-  // Load test cases
   const testCases = TestCaseLoader.getSampleTestCases();
   console.log(`\nLoaded ${testCases.length} test cases:`);
   for (const testCase of testCases) {
-    console.log(
-      `  - ${testCase.name} (${testCase.metadata?.difficulty || "unknown"} difficulty)`,
-    );
+    console.log(`  - ${testCase.name}`);
   }
 
   // Configure approaches
@@ -75,10 +67,8 @@ async function runEvaluationDemo(): Promise<void> {
     configByApproach,
   );
 
-  // Print results
   evaluator.printResults(results);
 
-  // Show detailed metrics for the approaches
   const randomResult = results.get("Random Type Inference");
   if (randomResult) {
     console.log("\nDetailed metrics for Random Type Inference:");

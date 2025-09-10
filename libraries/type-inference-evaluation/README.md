@@ -129,11 +129,6 @@ const customTestCase: TestCase = {
       scope: "global",
     },
   ],
-  metadata: {
-    category: "custom",
-    difficulty: "easy",
-    tags: ["numbers"],
-  },
 };
 ```
 

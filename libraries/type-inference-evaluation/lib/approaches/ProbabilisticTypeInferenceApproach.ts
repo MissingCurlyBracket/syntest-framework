@@ -43,10 +43,6 @@ export class ProbabilisticTypeInferenceApproach
   }
 
   initialize(config: Record<string, unknown>): Promise<void> {
-    // Configuration options could include:
-    // - Training data paths
-    // - Confidence thresholds
-    // - Type model parameters
     if (config["typeModel"] && config["typeModel"] instanceof TypeModel) {
       this._typeModel = config["typeModel"];
     }
@@ -127,7 +123,6 @@ class ProbabilisticTypeVisitor {
   private _currentScope = "global";
   private _scopeStack: string[] = ["global"];
 
-  // Constants for semantic hints
   private static readonly LIKELY_NUMBER = "likely-number";
   private static readonly LIKELY_STRING = "likely-string";
   private static readonly LIKELY_BOOLEAN = "likely-boolean";
@@ -186,16 +181,12 @@ class ProbabilisticTypeVisitor {
     const elementId = this._generateElementId(identifier, line, column);
 
     try {
-      // Create a type node for this identifier if it doesn't exist
       this._typeModel.createTypeNode(elementId);
 
-      // Add heuristic type scores based on semantic hints and syntactic context
       this._addHeuristicTypeScores(elementId, identifier, syntacticContext);
 
-      // Use TypeModel's getMostLikelyType method
       const predictedType = this._typeModel.getMostLikelyType(elementId);
 
-      // Calculate confidence based on type probabilities
       const typeNode = this._typeModel.getTypeNode(elementId);
       const probabilities = typeNode?.getTypeProbabilities();
       let confidence = 0;
@@ -228,8 +219,7 @@ class ProbabilisticTypeVisitor {
         `Probabilistic prediction for ${identifier}: ${predictedType} (confidence: ${confidence.toFixed(2)})`,
       );
     } catch (error) {
-      // If TypeModel doesn't have information about this identifier,
-      // fall back to a heuristic prediction
+      // If TypeModel doesn't have information about this identifier fall back to a heuristic prediction
       console.warn(
         `Error making prediction for ${elementId}:`,
         error,
@@ -259,7 +249,6 @@ class ProbabilisticTypeVisitor {
   private _extractSemanticHints(identifier: string): string[] {
     const hints: string[] = [];
 
-    // Simple name-based heuristics (similar to RandomTypeInferenceApproach)
     if (
       identifier.includes("count") ||
       identifier.includes("length") ||
@@ -327,7 +316,6 @@ class ProbabilisticTypeVisitor {
       }
     }
 
-    // Add scores based on syntactic context
     switch (syntacticContext) {
       case "variable_declaration":
       case "assignment":
@@ -381,13 +369,11 @@ class ProbabilisticTypeVisitor {
       return false;
     }
 
-    // Simple type checking for compatibility with different Babel versions
     const parentType = parent.type;
     if (typeof parentType !== "string") {
       return false;
     }
 
-    // Skip function/class names in declarations
     if (parentType === "FunctionDeclaration" && parent.id === node) {
       return true;
     }
@@ -395,7 +381,7 @@ class ProbabilisticTypeVisitor {
       return true;
     }
 
-    // Skip property names in member expressions (unless computed)
+    // Skip property names in member expressions unless computed
     if (
       parentType === "MemberExpression" &&
       parent.property === node &&
@@ -404,27 +390,22 @@ class ProbabilisticTypeVisitor {
       return true;
     }
 
-    // Skip method/property keys in objects and classes
     if (parentType === "ObjectProperty" && parent.key === node) {
       return true;
     }
 
     return parentType === "ClassMethod" && parent.key === node;
   }
-  /* eslint-enable @typescript-eslint/no-explicit-any,@typescript-eslint/no-unsafe-assignment,@typescript-eslint/no-unsafe-member-access,@typescript-eslint/no-unsafe-call */
 
-  // Babel visitor methods
   Identifier = (path: NodePath<t.Identifier>): void => {
     const identifierName = path.node.name;
     const line = path.node.loc?.start.line || 0;
     const column = (path.node.loc?.start.column || 0) + 1; // Convert to 1-based indexing
 
-    // Skip certain identifiers that shouldn't be predicted
     if (this._shouldSkipIdentifier(path)) {
       return;
     }
 
-    // Extract syntactic context
     // eslint-disable-next-line @typescript-eslint/no-explicit-any,@typescript-eslint/no-unsafe-assignment
     const parent: Node = path.parent;
     let syntacticContext = "identifier";

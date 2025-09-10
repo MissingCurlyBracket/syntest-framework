@@ -18,41 +18,7 @@
 
 import { TestCase } from "./TestCase";
 
-/**
- * Loads test cases for type inference evaluation
- */
 export const TestCaseLoader = {
-  /**
-   * Load test cases from a directory
-   * @param _directory Directory containing test case files
-   * @returns Array of test cases
-   */
-  loadFromDirectory(_directory: string): Promise<TestCase[]> {
-    // Implementation will load JSON files or parse TypeScript files
-    // For now, return some sample test cases
-    return Promise.resolve(TestCaseLoader.getSampleTestCases());
-  },
-
-  /**
-   * Load test cases from JSON files
-   * @param _filePaths Array of file paths to JSON test case files
-   * @returns Array of test cases
-   */
-  loadFromFiles(_filePaths: string[]): Promise<TestCase[]> {
-    // Implementation to load from specific files
-    return Promise.resolve(TestCaseLoader.getSampleTestCases());
-  },
-
-  /**
-   * Generate test cases from TypeScript files by stripping type annotations
-   * @param _filePaths Array of TypeScript file paths
-   * @returns Array of test cases with ground truth from original types
-   */
-  generateFromTypeScriptFiles(_filePaths: string[]): Promise<TestCase[]> {
-    // Implementation to parse TS files and extract type info as ground truth
-    return Promise.resolve(TestCaseLoader.getSampleTestCases());
-  },
-
   /**
    * Get sample test cases for initial testing
    * @returns Array of sample test cases
@@ -118,11 +84,6 @@ function processData(data) {
             scope: "function:processData",
           },
         ],
-        metadata: {
-          category: "basic-types",
-          difficulty: "easy",
-          tags: ["primitives", "objects", "arrays"],
-        },
       },
       {
         id: "sample-002",
@@ -172,11 +133,6 @@ const result = calc.add(5).getValue();
             scope: "global",
           },
         ],
-        metadata: {
-          category: "classes",
-          difficulty: "medium",
-          tags: ["classes", "methods", "this"],
-        },
       },
     ];
   },

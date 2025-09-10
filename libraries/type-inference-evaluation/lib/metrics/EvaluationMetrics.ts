@@ -20,9 +20,6 @@ import { EvaluationResult } from "../interfaces/EvaluationResult";
 import { TypePrediction } from "../interfaces/TypePrediction";
 import { GroundTruthType } from "../test-cases/TestCase";
 
-/**
- * Calculates evaluation metrics for type inference approaches
- */
 export class EvaluationMetrics {
   /**
    * Calculate overall accuracy
@@ -56,7 +53,6 @@ export class EvaluationMetrics {
     const matches = EvaluationMetrics.getMatches(predictions, groundTruth);
     const correctPredictions = matches.filter((match) => match.correct).length;
 
-    // Log detailed prediction results
     console.log(`\n--- Detailed Predictions for ${approachName} ---`);
     console.log(
       "Identifier | Line:Col | Predicted Type | Ground Truth | Correct",

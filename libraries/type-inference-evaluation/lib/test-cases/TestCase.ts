@@ -16,9 +16,6 @@
  * limitations under the License.
  */
 
-/**
- * Represents ground truth type information for an identifier
- */
 export interface GroundTruthType {
   identifier: string;
   actualType: string;
@@ -29,27 +26,12 @@ export interface GroundTruthType {
   scope: string;
 }
 
-/**
- * Represents a test case for type inference evaluation
- */
 export interface TestCase {
-  /** Unique identifier for the test case */
   id: string;
 
-  /** Name/description of the test case */
   name: string;
 
-  /** Untyped JavaScript source code */
   sourceCode: string;
 
-  /** Ground truth type annotations */
   groundTruth: GroundTruthType[];
-
-  /** Optional metadata */
-  metadata?: {
-    category: string;
-    difficulty: "easy" | "medium" | "hard";
-    tags: string[];
-    description?: string;
-  };
 }

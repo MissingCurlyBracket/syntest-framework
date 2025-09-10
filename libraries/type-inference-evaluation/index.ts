@@ -25,5 +25,4 @@ export * from "./lib/approaches/ProbabilisticTypeInferenceApproach";
 export * from "./lib/test-cases/TestCase";
 export * from "./lib/test-cases/TestCaseLoader";
 export * from "./lib/metrics/EvaluationMetrics";
-export * from "./lib/example";
 export * from "./lib/demo";

@@ -16,26 +16,18 @@
  * limitations under the License.
  */
 
-/**
- * Represents a type prediction for a specific identifier
- */
 export interface TypePrediction {
-  /** The identifier being typed */
   identifier: string;
 
-  /** The predicted type */
   predictedType: string;
 
-  /** Confidence score (0-1) if available */
   confidence?: number;
 
-  /** Position in source code */
   position: {
     line: number;
     column: number;
   };
 
-  /** Additional context information */
   context?: {
     scope: string;
     syntacticContext: string;
