@@ -294,6 +294,9 @@ export class TypeCollector {
     this._runtimeTypes.clear();
     this._propertyAccesses.length = 0;
     this._functionCalls.length = 0;
+    this._operationCount = 0;
+    this._lastThrottleReset = Date.now();
+    this._throttleLimit = 1000;
   }
 
   public getConfidenceScore(id: string): number {

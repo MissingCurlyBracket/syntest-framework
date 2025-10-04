@@ -358,9 +358,12 @@ export class RuntimeTypeStore {
         this._calculateTypeConfidence(typeEvidence);
 
       // Runtime evidence gets priority
-      const totalConfidence = hasRuntimeEvidence
-        ? runtimeConfidence * 0.8 + staticConfidence * 0.2
-        : staticConfidence;
+      const totalConfidence =
+        hasRuntimeEvidence && !staticConfidence
+          ? runtimeConfidence // Pure runtime evidence
+          : staticConfidence && !hasRuntimeEvidence
+            ? staticConfidence // Pure static evidence
+            : runtimeConfidence * 0.8 + staticConfidence * 0.2; // Mixed evidence
 
       if (totalConfidence > bestConfidence) {
         bestConfidence = totalConfidence;
