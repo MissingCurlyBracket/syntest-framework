@@ -19,13 +19,18 @@
 import {
   arrayProperties,
   functionProperties,
+  IntersectionType,
   ObjectType,
+  PrimitiveType,
   stringProperties,
+  Type,
+  TypeUtils,
+  UnionType,
 } from "./Type";
 import { TypeEnum } from "./TypeEnum";
 
 /**
- * TypeNode class
+ * TypeNode class - Enhanced to support union and intersection types
  */
 export class TypeNode {
   protected _id: string;
@@ -33,6 +38,11 @@ export class TypeNode {
   protected _dependencyScores: Map<TypeNode, number>;
   protected _executionScores: Map<string, number>;
   protected _objectType: ObjectType;
+
+  // New properties for composite types
+  protected _unionTypes: Set<TypeEnum>;
+  protected _intersectionTypes: Set<TypeEnum>;
+  protected _compositeTypeProbabilities: Map<string, number>;
 
   protected probabilities: Map<string, number>;
 
@@ -43,6 +53,11 @@ export class TypeNode {
     this._dependencyScores = new Map();
     this._executionScores = new Map();
     this._objectType = new ObjectType();
+
+    // Initialize composite type tracking
+    this._unionTypes = new Set();
+    this._intersectionTypes = new Set();
+    this._compositeTypeProbabilities = new Map();
   }
 
   // type scores
@@ -90,6 +105,135 @@ export class TypeNode {
   public addElementType(elementId: string) {
     this.addTypeScore(TypeEnum.ARRAY);
     this._objectType.elements.add(elementId);
+  }
+
+  // Composite type methods
+
+  /**
+   * Add a type to a potential union type
+   */
+  public addUnionType(type: TypeEnum): void {
+    this._unionTypes.add(type);
+    this.addTypeScore(TypeEnum.UNION, 1);
+    this.probabilities = undefined;
+    this._compositeTypeProbabilities = undefined;
+  }
+
+  /**
+   * Add a type to a potential intersection type
+   */
+  public addIntersectionType(type: TypeEnum): void {
+    this._intersectionTypes.add(type);
+    this.addTypeScore(TypeEnum.INTERSECTION, 1);
+    this.probabilities = undefined;
+    this._compositeTypeProbabilities = undefined;
+  }
+
+  /**
+   * Create a union type from multiple candidate types
+   */
+  public createUnionType(): UnionType | undefined {
+    if (this._unionTypes.size === 0) {
+      return undefined;
+    }
+
+    const types = [...this._unionTypes].map(
+      (typeEnum) => new PrimitiveType(`${this._id}:${typeEnum}`, typeEnum),
+    );
+
+    return TypeUtils.createUnion(`${this._id}:union`, types);
+  }
+
+  /**
+   * Create an intersection type from multiple candidate types
+   */
+  public createIntersectionType(): IntersectionType | undefined {
+    if (this._intersectionTypes.size === 0) {
+      return undefined;
+    }
+
+    const types = [...this._intersectionTypes].map(
+      (typeEnum) => new PrimitiveType(`${this._id}:${typeEnum}`, typeEnum),
+    );
+
+    return TypeUtils.createIntersection(`${this._id}:intersection`, types);
+  }
+
+  /**
+   * Get the most likely composite type based on probabilities
+   */
+  public getBestCompositeType(): Type | undefined {
+    const unionType = this.createUnionType();
+    const intersectionType = this.createIntersectionType();
+
+    if (!unionType && !intersectionType) {
+      return undefined;
+    }
+
+    // Calculate probabilities for composite types
+    const unionScore = this._typeScores.get(TypeEnum.UNION) || 0;
+    const intersectionScore = this._typeScores.get(TypeEnum.INTERSECTION) || 0;
+
+    if (unionScore > intersectionScore && unionType) {
+      return unionType;
+    } else if (intersectionType) {
+      return intersectionType;
+    }
+
+    return unionType;
+  }
+
+  /**
+   * Check if this type node supports composite types
+   */
+  public hasCompositeTypes(): boolean {
+    return this._unionTypes.size > 0 || this._intersectionTypes.size > 0;
+  }
+
+  /**
+   * Get all union type candidates
+   */
+  public getUnionTypes(): Set<TypeEnum> {
+    return new Set(this._unionTypes);
+  }
+
+  /**
+   * Get all intersection type candidates
+   */
+  public getIntersectionTypes(): Set<TypeEnum> {
+    return new Set(this._intersectionTypes);
+  }
+
+  /**
+   * Calculate composite type probabilities
+   */
+  public getCompositeTypeProbabilities(): Map<string, number> {
+    if (!this._compositeTypeProbabilities) {
+      this._compositeTypeProbabilities =
+        this._calculateCompositeTypeProbabilities();
+    }
+    return new Map(this._compositeTypeProbabilities);
+  }
+
+  private _calculateCompositeTypeProbabilities(): Map<string, number> {
+    const probabilities = new Map<string, number>();
+
+    // Calculate union type probability
+    if (this._unionTypes.size > 0) {
+      const unionScore = this._typeScores.get(TypeEnum.UNION) || 0;
+      const totalScore = this._sum(this._typeScores.values()) || 1;
+      probabilities.set("union", unionScore / totalScore);
+    }
+
+    // Calculate intersection type probability
+    if (this._intersectionTypes.size > 0) {
+      const intersectionScore =
+        this._typeScores.get(TypeEnum.INTERSECTION) || 0;
+      const totalScore = this._sum(this._typeScores.values()) || 1;
+      probabilities.set("intersection", intersectionScore / totalScore);
+    }
+
+    return probabilities;
   }
 
   // dependency score

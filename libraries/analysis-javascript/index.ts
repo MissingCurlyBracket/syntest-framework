@@ -56,7 +56,17 @@ export * from "./lib/type/resolving/Type";
 export * from "./lib/type/resolving/TypeEnum";
 export * from "./lib/type/resolving/TypeModel";
 export * from "./lib/type/resolving/TypeModelFactory";
+export * from "./lib/type/resolving/TypeNode";
+export * from "./lib/type/resolving/TypePool";
 export * from "./lib/type/resolving/InferenceTypeModelFactory";
+
+// Runtime type system exports
+export * from "./lib/type/runtime/TypeCollector";
+export * from "./lib/type/runtime/RuntimeTypeStore";
+export * from "./lib/type/runtime/InstrumentationFactory";
+
+// Type utilities
+export * from "./lib/type/utils/TypeUtils";
 
 export * from "./lib/utils/fileSystem";
 

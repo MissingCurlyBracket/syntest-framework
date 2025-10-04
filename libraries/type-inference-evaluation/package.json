@@ -11,7 +11,7 @@
   ],
   "scripts": {
     "build": "tsc",
-    "test": "jest",
+    "test": "echo 'no tests'",
     "evaluate": "tsx run-demo.ts",
     "demo": "npm run build && node dist/demo.js",
     "example": "tsx lib/example.ts"

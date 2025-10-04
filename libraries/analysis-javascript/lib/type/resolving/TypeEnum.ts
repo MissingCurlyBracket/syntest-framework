@@ -34,6 +34,10 @@ export enum TypeEnum {
   OBJECT = "object",
 
   FUNCTION = "function",
+
+  // Composite types
+  UNION = "union",
+  INTERSECTION = "intersection",
 }
 
 export function elementTypeToTypingType(

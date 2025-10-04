@@ -18,7 +18,7 @@
 
 import { prng } from "@syntest/prng";
 
-import { ObjectType } from "./Type";
+import { ObjectType, Type } from "./Type";
 import { TypeEnum } from "./TypeEnum";
 import { TypeNode } from "./TypeNode";
 
@@ -102,6 +102,43 @@ export class TypeModel {
 
   addElementType(element: string, id: string) {
     this.getTypeNode(element).addElementType(id);
+  }
+
+  // Composite type methods
+
+  /**
+   * Add a union type possibility to an element
+   */
+  addUnionType(element: string, type: TypeEnum): void {
+    this.getTypeNode(element).addUnionType(type);
+  }
+
+  /**
+   * Add an intersection type possibility to an element
+   */
+  addIntersectionType(element: string, type: TypeEnum): void {
+    this.getTypeNode(element).addIntersectionType(type);
+  }
+
+  /**
+   * Get the best composite type for an element
+   */
+  getBestCompositeType(element: string): Type | undefined {
+    return this.getTypeNode(element).getBestCompositeType();
+  }
+
+  /**
+   * Check if an element has composite types
+   */
+  hasCompositeTypes(element: string): boolean {
+    return this.getTypeNode(element).hasCompositeTypes();
+  }
+
+  /**
+   * Get composite type probabilities for an element
+   */
+  getCompositeTypeProbabilities(element: string): Map<string, number> {
+    return this.getTypeNode(element).getCompositeTypeProbabilities();
   }
 
   addExecutionScore(
