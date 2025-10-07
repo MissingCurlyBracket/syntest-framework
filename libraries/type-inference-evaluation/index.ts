@@ -22,6 +22,7 @@ export * from "./lib/interfaces/EvaluationResult";
 export * from "./lib/interfaces/TypePrediction";
 export * from "./lib/approaches/RandomTypeInferenceApproach";
 export * from "./lib/approaches/ProbabilisticTypeInferenceApproach";
+export * from "./lib/approaches/LLMTypeInferenceApproach";
 export * from "./lib/test-cases/TestCase";
 export * from "./lib/test-cases/TestCaseLoader";
 export * from "./lib/metrics/EvaluationMetrics";

@@ -17,8 +17,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { config } from "dotenv";
 
 import { runEvaluationDemo } from "./lib/demo";
+
+config();
 
 console.log("Setting up type inference evaluation demo...");
 

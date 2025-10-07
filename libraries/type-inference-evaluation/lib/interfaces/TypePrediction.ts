@@ -23,7 +23,7 @@ export interface TypePrediction {
 
   confidence?: number;
 
-  position: {
+  position?: {
     line: number;
     column: number;
   };

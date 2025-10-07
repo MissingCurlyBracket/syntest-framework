@@ -16,6 +16,7 @@
  * limitations under the License.
  */
 
+import { LLMTypeInferenceApproach } from "./approaches/LLMTypeInferenceApproach";
 import { ProbabilisticTypeInferenceApproach } from "./approaches/ProbabilisticTypeInferenceApproach";
 import { RandomTypeInferenceApproach } from "./approaches/RandomTypeInferenceApproach";
 import { TestCaseLoader } from "./test-cases/TestCaseLoader";
@@ -36,6 +37,10 @@ async function runEvaluationDemo(): Promise<void> {
 
   const probabilisticApproach = new ProbabilisticTypeInferenceApproach();
   evaluator.registerApproach(probabilisticApproach);
+
+  // Note: LLM approach requires OpenAI API key in config
+  const llmApproach = new LLMTypeInferenceApproach();
+  evaluator.registerApproach(llmApproach);
 
   console.log("Registered approaches:", evaluator.getRegisteredApproaches());
 
@@ -59,6 +64,15 @@ async function runEvaluationDemo(): Promise<void> {
     randomTypeProbability: 1,
   });
   configByApproach.set("Probabilistic Type Inference", {});
+
+  // LLM approach configuration - requires OpenAI API key
+  // To use this approach, set the OPENAI_API_KEY environment variable
+  configByApproach.set("LLM Type Inference", {
+    openaiApiKey: process.env["OPENAI_API_KEY"] || "", // Will skip if no API key
+    model: "gpt-3.5-turbo",
+    temperature: 0.1,
+    maxTokens: 2000,
+  });
 
   // Evaluate all approaches
   console.log("\nStarting evaluation...\n");
@@ -95,6 +109,21 @@ async function runEvaluationDemo(): Promise<void> {
     );
 
     console.log(`\nExecution time: ${probabilisticResult.executionTime}ms`);
+  }
+
+  const llmResult = results.get("LLM Type Inference");
+  if (llmResult) {
+    console.log("\nDetailed metrics for LLM Type Inference:");
+    console.log("-".repeat(42));
+    console.log(`Total predictions: ${llmResult.totalPredictions}`);
+    console.log(`Correct predictions: ${llmResult.correctPredictions}`);
+    console.log(`Overall accuracy: ${(llmResult.accuracy * 100).toFixed(2)}%`);
+
+    console.log(`\nExecution time: ${llmResult.executionTime}ms`);
+  } else {
+    console.log(
+      "\nLLM Type Inference: Skipped (likely missing OpenAI API key)",
+    );
   }
 
   console.log("\nEvaluation complete!");

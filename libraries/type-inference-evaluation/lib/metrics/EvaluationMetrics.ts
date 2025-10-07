@@ -62,10 +62,11 @@ export class EvaluationMetrics {
     for (const match of matches) {
       const status = match.correct ? "✓" : "✗";
       const identifier = match.prediction.identifier.padEnd(10);
-      const position =
-        `${match.prediction.position.line}:${match.prediction.position.column}`.padEnd(
-          8,
-        );
+      const position = match.prediction.position
+        ? `${match.prediction.position.line}:${match.prediction.position.column}`.padEnd(
+            8,
+          )
+        : "N/A".padEnd(8);
       const predicted = match.predictedType.padEnd(14);
       const actual = match.actualType.padEnd(12);
       console.log(
@@ -116,12 +117,21 @@ export class EvaluationMetrics {
     }> = [];
 
     for (const prediction of predictions) {
-      const matchingGroundTruth = groundTruth.find(
+      // First try to match by identifier and position (most precise)
+      let matchingGroundTruth = groundTruth.find(
         (gt) =>
           gt.identifier === prediction.identifier &&
+          prediction.position &&
           gt.position.line === prediction.position.line &&
           gt.position.column === prediction.position.column,
       );
+
+      // If no position-based match and no position info, fall back to identifier-only matching
+      if (!matchingGroundTruth && !prediction.position) {
+        matchingGroundTruth = groundTruth.find(
+          (gt) => gt.identifier === prediction.identifier,
+        );
+      }
 
       if (matchingGroundTruth) {
         matches.push({
