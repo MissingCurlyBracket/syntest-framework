@@ -16,6 +16,8 @@
  * limitations under the License.
  */
 
+import { RootContext } from "@syntest/analysis-javascript";
+
 import { TypePrediction } from "./TypePrediction";
 
 export interface TypeInferenceApproach {
@@ -23,7 +25,10 @@ export interface TypeInferenceApproach {
 
   readonly description: string;
 
-  initialize(config: Record<string, unknown>): Promise<void>;
+  initialize(config: {
+    rootContext?: RootContext;
+    [key: string]: unknown;
+  }): Promise<void>;
 
   predict(sourceCode: string, filePath?: string): Promise<TypePrediction[]>;
 

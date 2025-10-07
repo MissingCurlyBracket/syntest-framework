@@ -19,6 +19,7 @@
 import { parse } from "@babel/parser";
 import { type NodePath } from "@babel/traverse";
 import * as t from "@babel/types";
+import { RootContext } from "@syntest/analysis-javascript";
 
 import { TypeInferenceApproach } from "../interfaces/TypeInferenceApproach";
 import { TypePrediction } from "../interfaces/TypePrediction";
@@ -58,8 +59,16 @@ export class RandomTypeInferenceApproach implements TypeInferenceApproach {
   ];
 
   private _randomTypeProbability = 1; // Always use random types for this approach
+  private _rootContext?: RootContext;
 
-  initialize(config: Record<string, unknown>): Promise<void> {
+  initialize(config: {
+    rootContext?: RootContext;
+    [key: string]: unknown;
+  }): Promise<void> {
+    if (config.rootContext) {
+      this._rootContext = config.rootContext;
+    }
+
     if (config["availableTypes"] && Array.isArray(config["availableTypes"])) {
       this._availableTypes = config["availableTypes"] as string[];
     }
@@ -71,20 +80,82 @@ export class RandomTypeInferenceApproach implements TypeInferenceApproach {
     return Promise.resolve();
   }
 
-  async predict(sourceCode: string): Promise<TypePrediction[]> {
+  async predict(
+    sourceCode: string,
+    _filePath?: string,
+  ): Promise<TypePrediction[]> {
     const visitor = new RandomTypeVisitor(
       this._availableTypes,
       this._randomTypeProbability,
+      this._rootContext,
     );
 
     try {
-      // Parse the source code using Babel parser
-      const ast = parse(sourceCode, {
-        sourceType: "module",
-        plugins: ["typescript", "jsx"],
-        allowImportExportEverywhere: true,
-        allowReturnOutsideFunction: true,
-      });
+      // Parse the source code using Babel parser with multiple fallback strategies
+      let ast;
+
+      // First attempt: Full modern JavaScript/TypeScript support
+      try {
+        ast = parse(sourceCode, {
+          sourceType: "module",
+          plugins: [
+            "typescript",
+            "jsx",
+            "decorators-legacy",
+            "classProperties",
+            "objectRestSpread",
+            "asyncGenerators",
+            "functionBind",
+            "exportDefaultFrom",
+            "exportNamespaceFrom",
+            "dynamicImport",
+            "nullishCoalescingOperator",
+            "optionalChaining",
+          ],
+          allowImportExportEverywhere: true,
+          allowReturnOutsideFunction: true,
+          allowUndeclaredExports: true,
+          strictMode: false,
+        });
+      } catch (parseError) {
+        console.warn("Module parsing failed, trying script mode:", parseError);
+
+        // Second attempt: Script mode for legacy code
+        try {
+          ast = parse(sourceCode, {
+            sourceType: "script",
+            plugins: [
+              "asyncGenerators",
+              "classProperties",
+              "objectRestSpread",
+              "dynamicImport",
+            ],
+            allowReturnOutsideFunction: true,
+            strictMode: false,
+          });
+        } catch (scriptError) {
+          console.error(
+            "Script parsing also failed, using minimal config:",
+            scriptError,
+          );
+
+          // Third attempt: Minimal configuration
+          try {
+            ast = parse(sourceCode, {
+              sourceType: "script",
+              plugins: [],
+              allowReturnOutsideFunction: true,
+              strictMode: false,
+              errorRecovery: true,
+            });
+          } catch (minimalError) {
+            console.error(
+              "All parsing attempts failed, using heuristic fallback:",
+              minimalError,
+            );
+          }
+        }
+      }
 
       let traverseFunction;
 
@@ -140,10 +211,16 @@ class RandomTypeVisitor {
   private _availableTypes: string[];
   private _randomTypeProbability: number;
   private _scopeStack: string[] = ["global"];
+  private _rootContext?: RootContext;
 
-  constructor(availableTypes: string[], randomTypeProbability: number) {
+  constructor(
+    availableTypes: string[],
+    randomTypeProbability: number,
+    rootContext?: RootContext,
+  ) {
     this._availableTypes = availableTypes;
     this._randomTypeProbability = randomTypeProbability;
+    this._rootContext = rootContext;
   }
 
   private get _currentScope(): string {
@@ -175,7 +252,29 @@ class RandomTypeVisitor {
     };
   }
 
-  private _getRandomType(): string {
+  private _getRandomType(identifierId?: string): string {
+    // Use RootContext's TypeModel if available
+    if (this._rootContext && identifierId) {
+      try {
+        const typeModel = this._rootContext.getTypeModel();
+        if (typeModel && typeof typeModel.getRandomType === "function") {
+          // First check if the element exists in the type model
+          // to avoid "Element does not exist in type model" errors
+          try {
+            return typeModel.getRandomType(identifierId);
+          } catch {
+            // Element doesn't exist in type model, fall back to predefined types
+            console.debug(
+              `Element ${identifierId} not found in type model, using fallback`,
+            );
+          }
+        }
+      } catch (error) {
+        // Fall back to predefined types if RootContext fails
+        console.warn("Failed to get random type from RootContext:", error);
+      }
+    }
+
     return simplePRNG.pickOne(this._availableTypes);
   }
 
@@ -270,7 +369,7 @@ class RandomTypeVisitor {
     if (this._shouldMakePrediction()) {
       const prediction: TypePrediction = {
         identifier: identifierName,
-        predictedType: this._getRandomType(),
+        predictedType: this._getRandomType(identifierName),
         position: {
           line: line,
           column: column,

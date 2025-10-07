@@ -16,6 +16,8 @@
  * limitations under the License.
  */
 
+import { RootContext } from "@syntest/analysis-javascript";
+
 import { EvaluationResult } from "./interfaces/EvaluationResult";
 import { TypeInferenceApproach } from "./interfaces/TypeInferenceApproach";
 import { EvaluationMetrics } from "./metrics/EvaluationMetrics";
@@ -26,6 +28,8 @@ import { TestCase } from "./test-cases/TestCase";
  */
 export class TypeInferenceEvaluator {
   private _approaches: Map<string, TypeInferenceApproach> = new Map();
+
+  constructor(private _rootContext?: RootContext) {}
 
   registerApproach(approach: TypeInferenceApproach): void {
     this._approaches.set(approach.name, approach);
@@ -38,7 +42,7 @@ export class TypeInferenceEvaluator {
   async evaluateApproach(
     approachName: string,
     testCases: TestCase[],
-    config: Record<string, unknown> = {},
+    config: { rootContext?: RootContext; [key: string]: unknown } = {},
   ): Promise<EvaluationResult> {
     const approach = this._approaches.get(approachName);
     if (!approach) {
@@ -47,7 +51,13 @@ export class TypeInferenceEvaluator {
 
     console.log(`Evaluating approach: ${approachName}`);
 
-    await approach.initialize(config);
+    // Pass RootContext from constructor or config
+    const finalConfig = {
+      ...config,
+      rootContext: config.rootContext || this._rootContext,
+    };
+
+    await approach.initialize(finalConfig);
 
     const startTime = Date.now();
     const allPredictions = [];
@@ -87,7 +97,10 @@ export class TypeInferenceEvaluator {
 
   async evaluateAllApproaches(
     testCases: TestCase[],
-    configByApproach: Map<string, Record<string, unknown>> = new Map(),
+    configByApproach: Map<
+      string,
+      { rootContext?: RootContext; [key: string]: unknown }
+    > = new Map(),
   ): Promise<Map<string, EvaluationResult>> {
     const results = new Map<string, EvaluationResult>();
 

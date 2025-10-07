@@ -16,88 +16,195 @@
  * limitations under the License.
  */
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { setupLogger } from "@syntest/logging";
+
 import { ProbabilisticTypeInferenceApproach } from "./approaches/ProbabilisticTypeInferenceApproach";
 import { RandomTypeInferenceApproach } from "./approaches/RandomTypeInferenceApproach";
-import { TestCaseLoader } from "./test-cases/TestCaseLoader";
+import { GroundTruthExtractor } from "./packages/GroundTruthExtractor";
+import { PackageLoader } from "./packages/PackageLoader";
 import { TypeInferenceEvaluator } from "./TypeInferenceEvaluator";
 
+// Constants
+const RANDOM_APPROACH_NAME = "Random Type Inference";
+const PROBABILISTIC_APPROACH_NAME = "Probabilistic Type Inference";
+
 /**
- * Demo script showing how to use the type inference evaluation framework
+ * Demo script showing how to use the enhanced type inference evaluation framework
+ * with RootContext integration and package-based evaluation
  */
 async function runEvaluationDemo(): Promise<void> {
-  console.log("Starting Type Inference Evaluation Demo");
-  console.log("======================================\n");
+  // Initialize logger before using any SynTest components
+  setupLogger("log", [], "info");
 
-  const evaluator = new TypeInferenceEvaluator();
+  console.log("🚀 Type Inference Evaluation Demo - RootContext Integration");
+  console.log("============================================================\n");
 
-  // Register approaches
-  const randomApproach = new RandomTypeInferenceApproach();
-  evaluator.registerApproach(randomApproach);
+  // Package-based evaluation (if packages are available)
+  console.log("📦 Demo: Package-based Evaluation");
+  console.log("-".repeat(60));
+  await runPackageEvaluation();
+}
 
-  const probabilisticApproach = new ProbabilisticTypeInferenceApproach();
-  evaluator.registerApproach(probabilisticApproach);
+/**
+ * Demonstrates package-based evaluation
+ */
+async function runPackageEvaluation(): Promise<void> {
+  try {
+    const packagesRoot = join(process.cwd(), "packages");
+    const packageLoader = new PackageLoader(packagesRoot);
+    const availablePackages = packageLoader.getAvailablePackages();
 
-  console.log("Registered approaches:", evaluator.getRegisteredApproaches());
+    if (availablePackages.length === 0) {
+      console.log("📋 No evaluation packages found.");
+      console.log(
+        "💡 Run 'npm run setup-packages' to set up evaluation packages",
+      );
+      console.log(
+        "   (Express.js and Lodash with their TypeScript definitions)",
+      );
+      return;
+    }
 
-  const testCases = TestCaseLoader.getSampleTestCases();
-  console.log(`\nLoaded ${testCases.length} test cases:`);
-  for (const testCase of testCases) {
-    console.log(`  - ${testCase.name}`);
-  }
-
-  // Configure approaches
-  const configByApproach = new Map<string, Record<string, unknown>>();
-  configByApproach.set("Random Type Inference", {
-    availableTypes: [
-      "boolean",
-      "string",
-      "number",
-      "object",
-      "array",
-      "function",
-    ],
-    randomTypeProbability: 1,
-  });
-  configByApproach.set("Probabilistic Type Inference", {});
-
-  // Evaluate all approaches
-  console.log("\nStarting evaluation...\n");
-  const results = await evaluator.evaluateAllApproaches(
-    testCases,
-    configByApproach,
-  );
-
-  evaluator.printResults(results);
-
-  const randomResult = results.get("Random Type Inference");
-  if (randomResult) {
-    console.log("\nDetailed metrics for Random Type Inference:");
-    console.log("-".repeat(50));
-    console.log(`Total predictions: ${randomResult.totalPredictions}`);
-    console.log(`Correct predictions: ${randomResult.correctPredictions}`);
     console.log(
-      `Overall accuracy: ${(randomResult.accuracy * 100).toFixed(2)}%`,
+      `✓ Found ${availablePackages.length} packages: ${availablePackages.join(", ")}`,
     );
 
-    console.log(`\nExecution time: ${randomResult.executionTime}ms`);
+    // Demonstrate package loading
+    const packageName = availablePackages[0];
+    console.log(`\n📦 Loading package: ${packageName}`);
+
+    const evaluationPackage = packageLoader.loadPackage(packageName);
+    console.log(`✓ Package loaded:`);
+    console.log(`  - Source files: ${evaluationPackage.sourceFiles.length}`);
+    console.log(`  - Type files: ${evaluationPackage.typeFiles.length}`);
+
+    // Create RootContext for the package
+    console.log(`\n🔨 Creating RootContext for ${packageName}...`);
+    const rootContext = packageLoader.createRootContext(evaluationPackage);
+    console.log(`✓ RootContext created successfully`);
+
+    // Extract ground truth
+    const groundTruthExtractor = new GroundTruthExtractor(evaluationPackage);
+    const groundTruthPredictions = groundTruthExtractor.extractGroundTruth();
+    console.log(
+      `✓ Extracted ${groundTruthPredictions.length} ground truth type predictions`,
+    );
+
+    // Create and run evaluator with RootContext
+    const evaluator = new TypeInferenceEvaluator(rootContext);
+
+    const randomApproach = new RandomTypeInferenceApproach();
+    evaluator.registerApproach(randomApproach);
+
+    const probabilisticApproach = new ProbabilisticTypeInferenceApproach();
+    evaluator.registerApproach(probabilisticApproach);
+
+    // Create a simple test case from the first source file
+    if (evaluationPackage.sourceFiles.length > 0) {
+      const sourceFile = evaluationPackage.sourceFiles[0];
+      const fileName = sourceFile.split("/").pop() || sourceFile;
+
+      try {
+        const sourceCode = readFileSync(sourceFile, "utf8");
+
+        const testCase = {
+          id: `${packageName}-${fileName}`,
+          name: `${packageName}: ${fileName}`,
+          sourceCode: sourceCode.slice(0, 1000), // Limit for demo
+          groundTruth: groundTruthPredictions.slice(0, 5).map((gt) => ({
+            identifier: gt.identifier,
+            actualType: gt.predictedType,
+            position: gt.position,
+            scope: gt.context?.scope || "global",
+          })),
+        };
+
+        console.log(`\n🔍 Running package-based evaluation...`);
+        console.log(`  Test case: ${testCase.name}`);
+        console.log(`  Ground truth items: ${testCase.groundTruth.length}`);
+
+        const configMap = new Map<
+          string,
+          { [key: string]: unknown; rootContext: typeof rootContext }
+        >();
+        configMap.set(RANDOM_APPROACH_NAME, { rootContext });
+        configMap.set(PROBABILISTIC_APPROACH_NAME, { rootContext });
+
+        const results = await evaluator.evaluateAllApproaches(
+          [testCase],
+          configMap,
+        );
+
+        printComparisonResults(results, `Package-based (${packageName})`);
+      } catch (fileError) {
+        console.warn(`⚠️  Could not read source file: ${fileError}`);
+      }
+    }
+  } catch (error) {
+    console.warn("⚠️  Package evaluation demo failed:", error);
+    console.log(
+      "💡 Make sure packages are set up with 'npm run setup-packages'",
+    );
+  }
+}
+
+/**
+ * Print comparison results between approaches
+ */
+function printComparisonResults(
+  results: Map<
+    string,
+    {
+      accuracy: number;
+      correctPredictions: number;
+      totalPredictions: number;
+      executionTime: number;
+    }
+  >,
+  title: string,
+): void {
+  console.log(`\n📊 ${title} Results:`);
+  console.log("-".repeat(title.length + 10));
+
+  const approaches = [...results.keys()];
+  if (approaches.length === 0) {
+    console.log("No results available");
+    return;
   }
 
-  const probabilisticResult = results.get("Probabilistic Type Inference");
-  if (probabilisticResult) {
-    console.log("\nDetailed metrics for Probabilistic Type Inference:");
-    console.log("-".repeat(52));
-    console.log(`Total predictions: ${probabilisticResult.totalPredictions}`);
-    console.log(
-      `Correct predictions: ${probabilisticResult.correctPredictions}`,
-    );
-    console.log(
-      `Overall accuracy: ${(probabilisticResult.accuracy * 100).toFixed(2)}%`,
-    );
+  // Print summary table
+  console.log("| Approach | Accuracy | Correct/Total | Time (ms) |");
+  console.log("|----------|----------|---------------|-----------|");
 
-    console.log(`\nExecution time: ${probabilisticResult.executionTime}ms`);
+  for (const approach of approaches) {
+    const result = results.get(approach);
+    if (result) {
+      const accuracy = (result.accuracy * 100).toFixed(1);
+      const ratio = `${result.correctPredictions}/${result.totalPredictions}`;
+      console.log(
+        `| ${approach.padEnd(8)} | ${accuracy.padStart(7)}% | ${ratio.padStart(13)} | ${result.executionTime.toString().padStart(8)} |`,
+      );
+    }
   }
 
-  console.log("\nEvaluation complete!");
+  // Print improvement analysis
+  if (approaches.length >= 2) {
+    const randomResult = results.get(RANDOM_APPROACH_NAME);
+    const probabilisticResult = results.get(PROBABILISTIC_APPROACH_NAME);
+
+    if (randomResult && probabilisticResult) {
+      const improvement =
+        ((probabilisticResult.accuracy - randomResult.accuracy) /
+          randomResult.accuracy) *
+        100;
+      console.log(
+        `\n💡 Probabilistic approach shows ${improvement.toFixed(1)}% ${improvement >= 0 ? "improvement" : "decrease"} over random baseline`,
+      );
+    }
+  }
 }
 
 export { runEvaluationDemo };

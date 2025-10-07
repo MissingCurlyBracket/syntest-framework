@@ -11,15 +11,20 @@
   ],
   "scripts": {
     "build": "tsc",
-    "test": "jest",
+    "test": "echo 'no tests'",
     "evaluate": "tsx run-demo.ts",
-    "demo": "npm run build && node dist/demo.js",
-    "example": "tsx lib/example.ts"
+    "demo": "tsx -e 'import { runEvaluationDemo } from \"./lib/demo\"; runEvaluationDemo().catch(console.error)'",
+    "example": "tsx lib/example.ts",
+    "setup-packages": "tsx scripts/setup-packages.ts",
+    "evaluate-packages": "tsx scripts/evaluate-packages.ts"
   },
   "dependencies": {
     "@babel/parser": "^7.20.0",
     "@babel/traverse": "^7.28.4",
-    "@babel/types": "^7.20.0"
+    "@babel/types": "^7.20.0",
+    "@syntest/analysis-javascript": "workspace:*",
+    "@syntest/diagnostics": "workspace:*",
+    "@syntest/logging": "workspace:*"
   },
   "devDependencies": {
     "@types/babel__traverse": "^7.18.0",

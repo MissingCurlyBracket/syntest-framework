@@ -20,7 +20,13 @@
 import { parse } from "@babel/parser";
 import { Node, type NodePath } from "@babel/traverse";
 import * as t from "@babel/types";
-import { TypeEnum, TypeModel } from "@syntest/analysis-javascript";
+import {
+  Element,
+  RootContext,
+  TypeEnum,
+  TypeModel,
+} from "@syntest/analysis-javascript";
+import { isFailure, unwrap } from "@syntest/diagnostics";
 
 import { TypeInferenceApproach } from "../interfaces/TypeInferenceApproach";
 import { TypePrediction } from "../interfaces/TypePrediction";
@@ -37,13 +43,24 @@ export class ProbabilisticTypeInferenceApproach
     "Uses statistical analysis from TypeModel to predict the most likely types based on observed patterns";
 
   private _typeModel: TypeModel;
+  private _rootContext?: RootContext;
 
   constructor() {
     this._typeModel = new TypeModel();
   }
 
-  initialize(config: Record<string, unknown>): Promise<void> {
-    if (config["typeModel"] && config["typeModel"] instanceof TypeModel) {
+  initialize(config: {
+    rootContext?: RootContext;
+    [key: string]: unknown;
+  }): Promise<void> {
+    if (config.rootContext) {
+      this._rootContext = config.rootContext;
+      // Use the TypeModel from RootContext if available
+      this._typeModel = config.rootContext.getTypeModel();
+    } else if (
+      config["typeModel"] &&
+      config["typeModel"] instanceof TypeModel
+    ) {
       this._typeModel = config["typeModel"];
     }
     return Promise.resolve();
@@ -53,16 +70,71 @@ export class ProbabilisticTypeInferenceApproach
     sourceCode: string,
     filePath?: string,
   ): Promise<TypePrediction[]> {
-    const visitor = new ProbabilisticTypeVisitor(this._typeModel, filePath);
+    const visitor = new ProbabilisticTypeVisitor(
+      this._typeModel,
+      filePath,
+      this._rootContext,
+    );
 
     try {
-      // Parse the source code using Babel parser
-      const ast = parse(sourceCode, {
-        sourceType: "module",
-        plugins: ["typescript", "jsx"],
-        allowImportExportEverywhere: true,
-        allowReturnOutsideFunction: true,
-      });
+      // Parse the source code using Babel parser with multiple fallback strategies
+      let ast;
+
+      // First attempt: Full modern JavaScript/TypeScript support
+      try {
+        ast = parse(sourceCode, {
+          sourceType: "module",
+          plugins: [
+            "typescript",
+            "jsx",
+            "decorators-legacy",
+            "classProperties",
+            "objectRestSpread",
+            "asyncGenerators",
+            "functionBind",
+            "exportDefaultFrom",
+            "exportNamespaceFrom",
+            "dynamicImport",
+            "nullishCoalescingOperator",
+            "optionalChaining",
+          ],
+          allowImportExportEverywhere: true,
+          allowReturnOutsideFunction: true,
+          allowUndeclaredExports: true,
+          strictMode: false,
+        });
+      } catch (parseError) {
+        console.error("Module parsing failed, trying script mode:", parseError);
+
+        // Second attempt: Script mode for legacy code
+        try {
+          ast = parse(sourceCode, {
+            sourceType: "script",
+            plugins: [
+              "asyncGenerators",
+              "classProperties",
+              "objectRestSpread",
+              "dynamicImport",
+            ],
+            allowReturnOutsideFunction: true,
+            strictMode: false,
+          });
+        } catch (scriptError) {
+          console.error(
+            "Script parsing also failed, using minimal config:",
+            scriptError,
+          );
+
+          // Third attempt: Minimal configuration
+          ast = parse(sourceCode, {
+            sourceType: "script",
+            plugins: [],
+            allowReturnOutsideFunction: true,
+            strictMode: false,
+            errorRecovery: true,
+          });
+        }
+      }
 
       let traverseFunction;
 
@@ -119,6 +191,7 @@ export class ProbabilisticTypeInferenceApproach
 class ProbabilisticTypeVisitor {
   private _typeModel: TypeModel;
   private _filePath?: string;
+  private _rootContext?: RootContext;
   private _predictions: TypePrediction[] = [];
   private _currentScope = "global";
   private _scopeStack: string[] = ["global"];
@@ -128,9 +201,14 @@ class ProbabilisticTypeVisitor {
   private static readonly LIKELY_BOOLEAN = "likely-boolean";
   private static readonly LIKELY_ARRAY = "likely-array";
 
-  constructor(typeModel: TypeModel, filePath?: string) {
+  constructor(
+    typeModel: TypeModel,
+    filePath?: string,
+    rootContext?: RootContext,
+  ) {
     this._typeModel = typeModel;
     this._filePath = filePath;
+    this._rootContext = rootContext;
   }
 
   getPredictions(): TypePrediction[] {
@@ -172,6 +250,60 @@ class ProbabilisticTypeVisitor {
     return `${baseId}:${line}:${column}`;
   }
 
+  private _tryGetTypeFromRootContext(
+    identifier: string,
+  ): { type: string; confidence: number } | undefined {
+    if (!this._rootContext || !this._filePath) {
+      return undefined;
+    }
+
+    try {
+      const elements = this._rootContext.getElements(this._filePath);
+      if (isFailure(elements)) {
+        return undefined;
+      }
+
+      return this._findMatchingElementType(unwrap(elements), identifier);
+    } catch (error) {
+      console.warn("Failed to get elements from RootContext:", error);
+      return undefined;
+    }
+  }
+
+  private _findMatchingElementType(
+    elementsMap: Map<string, Element>,
+    identifier: string,
+  ): { type: string; confidence: number } | undefined {
+    for (const [id, element] of elementsMap.entries()) {
+      // Check if element has a name property that matches the identifier
+      if ("name" in element && element.name === identifier) {
+        const predictedType = this._typeModel.getMostLikelyType(id);
+        const confidence = this._calculateConfidence(id);
+        return { type: predictedType, confidence };
+      }
+    }
+    return undefined;
+  }
+
+  private _calculateConfidence(id: string): number {
+    try {
+      const typeNode = this._typeModel.getTypeNode(id);
+      const probabilities = typeNode?.getTypeProbabilities();
+
+      if (probabilities && probabilities.size > 0) {
+        const maxProbability = Math.max(...probabilities.values());
+        const totalProbability = [...probabilities.values()].reduce(
+          (a, b) => a + b,
+          0,
+        );
+        return totalProbability > 0 ? maxProbability / totalProbability : 0;
+      }
+      return 0;
+    } catch {
+      return 0;
+    }
+  }
+
   private _makeProbabilisticPrediction(
     identifier: string,
     line: number,
@@ -181,69 +313,104 @@ class ProbabilisticTypeVisitor {
     const elementId = this._generateElementId(identifier, line, column);
 
     try {
-      this._typeModel.createTypeNode(elementId);
+      // First try to get type from RootContext
+      const rootContextResult = this._tryGetTypeFromRootContext(identifier);
 
-      this._addHeuristicTypeScores(elementId, identifier, syntacticContext);
-
-      const predictedType = this._typeModel.getMostLikelyType(elementId);
-
-      const typeNode = this._typeModel.getTypeNode(elementId);
-      const probabilities = typeNode?.getTypeProbabilities();
+      let predictedType: string;
       let confidence = 0;
 
-      if (probabilities && probabilities.size > 0) {
-        const maxProbability = Math.max(...probabilities.values());
-        const totalProbability = [...probabilities.values()].reduce(
-          (a, b) => a + b,
-          0,
-        );
-        confidence =
-          totalProbability > 0 ? maxProbability / totalProbability : 0;
+      if (rootContextResult) {
+        predictedType = rootContextResult.type;
+        confidence = rootContextResult.confidence;
+      } else {
+        // Fall back to creating a new type node and using heuristics
+        this._typeModel.createTypeNode(elementId);
+        this._addHeuristicTypeScores(elementId, identifier, syntacticContext);
+        predictedType = this._typeModel.getMostLikelyType(elementId);
+
+        const typeNode = this._typeModel.getTypeNode(elementId);
+        const probabilities = typeNode?.getTypeProbabilities();
+
+        if (probabilities && probabilities.size > 0) {
+          const maxProbability = Math.max(...probabilities.values());
+          const totalProbability = [...probabilities.values()].reduce(
+            (a, b) => a + b,
+            0,
+          );
+          confidence =
+            totalProbability > 0 ? maxProbability / totalProbability : 0;
+        }
       }
 
-      const prediction: TypePrediction = {
+      this._createPrediction(
         identifier,
         predictedType,
         confidence,
-        position: { line, column },
-        context: {
-          scope: this._currentScope,
-          syntacticContext,
-          semanticHints: this._extractSemanticHints(identifier),
-        },
-      };
-
-      this._predictions.push(prediction);
-
-      console.log(
-        `Probabilistic prediction for ${identifier}: ${predictedType} (confidence: ${confidence.toFixed(2)})`,
+        line,
+        column,
+        syntacticContext,
       );
     } catch (error) {
-      // If TypeModel doesn't have information about this identifier fall back to a heuristic prediction
       console.warn(
         `Error making prediction for ${elementId}:`,
         error,
         "using heuristic fallback",
       );
-
-      const heuristicType = this._getHeuristicType(
+      this._createFallbackPrediction(
         identifier,
+        line,
+        column,
         syntacticContext,
       );
-      const prediction: TypePrediction = {
-        identifier,
-        predictedType: heuristicType,
-        confidence: 0.1, // Low confidence for fallback
-        position: { line, column },
-        context: {
-          scope: this._currentScope,
-          syntacticContext,
-          semanticHints: this._extractSemanticHints(identifier),
-        },
-      };
-
-      this._predictions.push(prediction);
     }
+  }
+
+  private _createPrediction(
+    identifier: string,
+    predictedType: string,
+    confidence: number,
+    line: number,
+    column: number,
+    syntacticContext: string,
+  ): void {
+    const prediction: TypePrediction = {
+      identifier,
+      predictedType,
+      confidence,
+      position: { line, column },
+      context: {
+        scope: this._currentScope,
+        syntacticContext,
+        semanticHints: this._extractSemanticHints(identifier),
+      },
+    };
+
+    this._predictions.push(prediction);
+    console.log(
+      `Probabilistic prediction for ${identifier}: ${predictedType} (confidence: ${confidence.toFixed(2)})`,
+    );
+  }
+
+  private _createFallbackPrediction(
+    identifier: string,
+    line: number,
+    column: number,
+    syntacticContext: string,
+  ): void {
+    const heuristicType = this._getHeuristicType(identifier, syntacticContext);
+    const prediction: TypePrediction = {
+      identifier,
+      predictedType: heuristicType,
+      confidence: 0.1, // Low confidence for fallback
+      position: { line, column },
+      context: {
+        scope: this._currentScope,
+        syntacticContext,
+        semanticHints: this._extractSemanticHints(identifier),
+      },
+    };
+
+    this._predictions.push(prediction);
   }
 
   private _extractSemanticHints(identifier: string): string[] {
