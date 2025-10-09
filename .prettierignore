@@ -9,3 +9,6 @@
 .husky/
 .nx/cache/
 .prettierignore
+
+libraries/type-inference-evaluation/results
+libraries/type-inference-evaluation/packages

@@ -20,3 +20,6 @@
 **/instrumentation/VisitState.ts
 **/instrumentation/Visitor.ts
 **/instrumentation/source-coverage.ts
+
+libraries/type-inference-evaluation/packages
+libraries/type-inference-evaluation/results
